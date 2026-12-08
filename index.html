@@ -129,7 +129,7 @@ pre.preview{max-height:30vh;overflow:auto;background:var(--bg);border:1px solid 
 <script>
 'use strict';
 const DATA = JSON.parse(document.getElementById('ace-data').textContent);
-const BUILD = 'Web test, built 2026-12-08 14:22';
+const BUILD = 'Web test, built 2026-12-08 14:24';
 
 /* ========================= CORE (no DOM) ========================= */
 const Core = (() => {
@@ -957,7 +957,7 @@ function buildGeneral(body, form) {
     const rowEl = el('div', { class: 'row' + (row.open ? ' open' : '') });
     const sum = el('span', { class: 'row-sum' });
     const need = el('span', { class: 'need' });
-    const head = el('button', { class: 'row-head', type: 'button' }, el('span', { class: 'arrow', text: '▶' }), el('span', { class: 'row-name', text: pl.name + (pl.mult > 1 ? '  (x2)' : '') }), sum, need);
+    const head = el('button', { class: 'row-head', type: 'button' }, el('span', { class: 'arrow', text: '▶' }), el('span', { class: 'row-name', text: pl.name }), sum, need);
     head.addEventListener('click', () => { row.open = !row.open; rowEl.classList.toggle('open', row.open); });
     const rowBody = el('div', { class: 'row-body' });
     if (pl.custom) {
