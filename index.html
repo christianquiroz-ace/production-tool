@@ -47,7 +47,10 @@ label.lbl{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 select,input[type=text]{width:100%;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:38px}
 select:disabled,input:disabled{opacity:.55}
 input[readonly]{background:var(--bg)}
-input.bad{border-color:var(--bad);background:var(--badbg)}
+input.bad,select.bad,textarea.bad{border-color:var(--bad);background:var(--badbg);box-shadow:0 0 0 2px var(--bad)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row.incomplete{border-color:var(--bad)}
+.row .need{color:var(--bad);font-weight:600;font-size:13px;margin-left:8px}
 button.primary{background:var(--brand);color:var(--brand-ink);border:0;border-radius:8px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer}
 button.primary:hover{filter:brightness(1.08)}
 button.ghost{background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
@@ -126,7 +129,7 @@ pre.preview{max-height:30vh;overflow:auto;background:var(--bg);border:1px solid 
 <script>
 'use strict';
 const DATA = JSON.parse(document.getElementById('ace-data').textContent);
-const BUILD = 'Web test, built 2026-12-08 14:08';
+const BUILD = 'Web test, built 2026-12-08 14:17';
 
 /* ========================= CORE (no DOM) ========================= */
 const Core = (() => {
@@ -146,10 +149,13 @@ const Core = (() => {
   /* ---- instruction wording (same rules as BuildInstr in the AutoHotkey tool) ---- */
   function buildInstr(opt, vals) {
     const lines = [];
+    const bad = [];
     let err = '';
     opt.fields.forEach((spec, i) => {
-      if (spec.req && spec.type === 'text' && vals[i] === '' && err === '')
-        err = 'Please fill in ' + spec.label + '.';
+      if (spec.req && spec.type === 'text' && vals[i] === '') {
+        bad.push(i);
+        if (err === '') err = 'Please fill in ' + spec.label + '.';
+      }
     });
     if (opt.m !== 'T') {
       lines.push(opt.label);
@@ -160,36 +166,40 @@ const Core = (() => {
           let v = vals[i];
           if (v === 'Other') {
             v = ci >= 0 ? vals[ci] : '';
-            if (v === '' && err === '') err = 'Please enter the custom size.';
+            if (v === '') { if (ci >= 0) bad.push(ci); if (err === '') err = 'Please enter the custom size.'; }
           }
           lines.push('Size: ' + v + '"');
         } else lines.push(spec.label + ': ' + vals[i]);
       });
-      return { lines, err };
+      return { lines, err, bad };
     }
     const id = opt.id;
     switch (id) {
       case 'HEM': case 'ELASTIC CUFF HEM': {
         const extra = id === 'ELASTIC CUFF HEM' ? ' and add elastic' : '';
         if (vals[0] === 'As marked') {
-          if (vals[2] !== 'In hand (can be marked)')
+          if (vals[2] !== 'In hand (can be marked)') {
+            bad.push(2);
             err = "Pants on order from the vendor (PO) must have a hem length. 'As marked' only works for pants in hand.";
+          }
           lines.push('Hem pants to a length of: as marked' + extra);
         } else {
-          if (vals[1] === '' && err === '') err = 'Please enter the hem length.';
+          if (vals[1] === '') { bad.push(1); if (err === '') err = 'Please enter the hem length.'; }
           lines.push('Hem pants to a length of: ' + vals[1] + extra);
         }
         break;
       }
       case 'TAPER LEG': {
         if (vals[0] === 'The mark') {
-          if (vals[2] !== 'In hand (can be marked)')
+          if (vals[2] !== 'In hand (can be marked)') {
+            bad.push(2);
             err = "Pants on order from the vendor (PO) must have a taper measurement. 'The mark' only works for pants in hand.";
+          }
           lines.push('Taper leg to the mark');
         } else {
           const m = /\d+(\.\d+)?/.exec(vals[1]);
-          if (!m) err = 'Please enter the taper measurement (maximum 7 in).';
-          else if (Number(m[0]) > 7 && err === '') err = 'Taper leg measurement cannot be more than 7 in.';
+          if (!m) { bad.push(1); err = 'Please enter the taper measurement (maximum 7 in).'; }
+          else if (Number(m[0]) > 7) { bad.push(1); if (err === '') err = 'Taper leg measurement cannot be more than 7 in.'; }
           lines.push('Taper leg to: ' + vals[1]);
         }
         break;
@@ -231,7 +241,7 @@ const Core = (() => {
       case 'VELCRO PATCH SMALL': case 'VELCRO LARGE BACK PATCH': {
         let shape = vals[0];
         if (shape === 'Other') {
-          if (vals[2] === '' && err === '') err = 'Please describe the shape.';
+          if (vals[2] === '') { bad.push(2); if (err === '') err = 'Please describe the shape.'; }
           shape = vals[2];
         }
         lines.push(id === 'VELCRO PATCH SMALL' ? 'Add velcro' : 'Add large velcro to back of garment');
@@ -245,7 +255,7 @@ const Core = (() => {
       default:
         lines.push(Object.prototype.hasOwnProperty.call(gTailText, id) ? gTailText[id] : opt.label);
     }
-    return { lines, err };
+    return { lines, err, bad };
   }
 
   /* ---- PRICING block ---- */
@@ -355,7 +365,8 @@ const Core = (() => {
         out.push({
           ri, si, place, mkey: sec.m, method: sec.title, id, stored, unit, count,
           si_text: String(s.si || '').trim(), instr: instr.lines,
-          err: werr !== '' ? werr : (instr.err !== '' ? instr.err : perr), hasLogo, lineTotal: unit * count
+          err: werr !== '' ? werr : (instr.err !== '' ? instr.err : perr), hasLogo, lineTotal: unit * count,
+          bad: instr.bad, badWhere: werr !== '', badOv: perr !== ''
         });
       });
     });
@@ -368,12 +379,20 @@ const Core = (() => {
     const pack = packId(g.name);
     let total = 0;
     for (const l of lines) total += l.lineTotal;
-    const res = { lines, packId: pack, total, text: '', notes: '', pricing: '', err: '', hasLogo: false };
+    const res = { lines, packId: pack, total, text: '', notes: '', pricing: '', err: '', hasLogo: false, invalid: [] };
     const bi = form.bi || {};
     if (form.src === 'Brought In') {
       for (const [k, label] of [['brand', 'Brand'], ['style', 'Style (garment type)'], ['size', 'Size'], ['color', 'Color'], ['qty', 'Quantity']]) {
-        if (String(bi[k] || '').trim() === '') { res.err = 'Brought In: please fill in ' + label + '.'; break; }
+        if (String(bi[k] || '').trim() === '') {
+          res.invalid.push('bi:' + k);
+          if (res.err === '') res.err = 'Brought In: please fill in ' + label + '.';
+        }
       }
+    }
+    for (const l of lines) {
+      (l.bad || []).forEach(k => res.invalid.push('f:' + l.ri + ':' + l.si + ':' + k));
+      if (l.badWhere) res.invalid.push('where:' + l.ri);
+      if (l.badOv) res.invalid.push('ov:' + l.ri + ':' + l.si);
     }
     if (lines.length === 0) { if (res.err === '') res.err = 'Select at least one embellishment.'; return res; }
     for (const l of lines) {
@@ -443,6 +462,7 @@ const Core = (() => {
     const q = 1;
     const lines = [], bills = [], billMap = {};
     let err = '';
+    const invalid = [];
     const grpN = {}, grpPl = {}, grpLast = {};
     prod.items.forEach((it, idx) => {
       const c = form.vals[idx];
@@ -468,7 +488,7 @@ const Core = (() => {
           break;
         case 'text': {
           const v = String(c.v || '').trim();
-          if (v === '' && it.req && err === '') err = 'Please fill in ' + it.place + ': ' + it.label + '.';
+          if (v === '' && it.req) { invalid.push('c:' + idx); if (err === '') err = 'Please fill in ' + it.place + ': ' + it.label + '.'; }
           if (v === '') return;
           ln.text = it.label + ': ' + v;
           if (it.grp) {
@@ -480,7 +500,7 @@ const Core = (() => {
         }
         case 'dropdown_text': {
           const v = String(c.v2 || '').trim();
-          if (v === '' && err === '') err = 'Please fill in ' + it.place + ': ' + it.label + '.';
+          if (v === '') { invalid.push('c2:' + idx); if (err === '') err = 'Please fill in ' + it.place + ': ' + it.label + '.'; }
           ln.text = it.label + ' (' + c.v + '): ' + v;
           if (v !== '') b = addBill(bills, it.bill, it.place, q, idx);
           break;
@@ -501,7 +521,7 @@ const Core = (() => {
     });
     let total = 0;
     for (const b of bills) total += b.total;
-    return { lines, bills, billMap, err, total };
+    return { lines, bills, billMap, err, total, invalid };
   }
 
   function custResult(form) {
@@ -509,7 +529,7 @@ const Core = (() => {
     const prod = findProduct(cust, form.sub, form.product);
     const r = collectCust(prod, form);
     const pack = packId(prod.pack || prod.name);
-    const res = { lines: r.lines, bills: r.bills, total: r.total, packId: pack, text: '', notes: '', pricing: '', err: r.err, hasLogo: false };
+    const res = { lines: r.lines, bills: r.bills, total: r.total, packId: pack, text: '', notes: '', pricing: '', err: r.err, hasLogo: false, invalid: r.invalid };
     res.err = r.err;
     let head = '=== ' + cust.name.toUpperCase();
     if (form.sub !== '') head += ' - ' + form.sub.toUpperCase();
@@ -569,7 +589,7 @@ const Core = (() => {
            + 'Name: ' + f.name + NL + 'Date/Time: ' + f.dt + NL + 'Type of Issue: ' + issue + NL
            + 'Issue Description: ' + f.desc + NL + 'Asana Task Created: ' + f.asana;
     }
-    return { lines: [], total: 0, packId: '', text, notes: text, pricing: '', err: '', hasLogo: false };
+    return { lines: [], total: 0, packId: '', text, notes: text, pricing: '', err: '', hasLogo: false, invalid: [] };
   }
   const simpleSummary = f => f.kind === 'qc' ? f.result.toUpperCase() + (f.qcBy ? ', by ' + f.qcBy : '')
     : f.kind === 'po' ? (f.issue === 'Other' ? f.other : f.issue) : SO_ISSUES.filter((s, i) => f.checks[i]).concat(f.otherOn ? [f.other] : []).join(', ');
@@ -763,10 +783,14 @@ function showForm(form, fromEntry) {
   // Output boxes, each with its own small Copy button
   const parts = isSimple ? [['notes', 'Text to copy']] : [['notes', 'Embellishment notes'], ['packId', 'Pack ID'], ['pricing', 'Pricing']];
   const boxes = {};
+  const copyBtns = [];
+  let current = null;
   const side = el('aside', { class: 'side card' }, el('h2', { text: 'Text to copy' }));
   parts.forEach(([key, label]) => {
     const ta = el('textarea', { class: 'out', readonly: true, rows: key === 'packId' ? 1 : 4, 'aria-label': label });
     const btn = el('button', { class: 'ghost small', type: 'button', text: 'Copy', onclick: () => doCopy(key, label) });
+    ta.addEventListener('copy', e => { if (current && current.err) { e.preventDefault(); toast('Not ready to copy yet: ' + current.err); } });
+    copyBtns.push(btn);
     boxes[key] = ta;
     side.append(el('div', { class: 'out-head' }, el('b', { text: label }), btn), ta);
   });
@@ -782,7 +806,9 @@ function showForm(form, fromEntry) {
   const fit = (ta, text, max) => { ta.value = text; ta.rows = Math.min(Math.max(text.split('\n').length + 1, 3), max); };
   const update = () => {
     const r = Core.result(form);
+    current = r;
     ui.refresh(r);
+    copyBtns.forEach(b => { b.disabled = !!r.err; b.title = r.err ? 'Fill in the red boxes first: ' + r.err : ''; });
     if (r.packId) { totalLbl.textContent = 'Pack total (' + r.packId + ')'; totalAmt.textContent = Core.money(r.total); totalBox.style.display = ''; }
     else totalBox.style.display = 'none';
     dockErr.textContent = r.err;
@@ -894,7 +920,7 @@ function buildSimple(body, form) {
 /* ---------- General form ---------- */
 function buildGeneral(body, form) {
   const g = Core.garmentByName(form.garment);
-  const ctx = { onChange: () => {}, secEls: [], rowEls: [] };
+  const ctx = { onChange: () => {}, secEls: [], rowEls: [], biInps: {}, whereInps: [] };
 
   // top card: garment source, department, Brought In details
   const src = el('select');
@@ -920,6 +946,7 @@ function buildGeneral(body, form) {
       const i = el('input', { type: 'text' });
       i.value = form.bi[k] || '';
       i.addEventListener('input', () => { form.bi[k] = i.value; ctx.onChange(); });
+      ctx.biInps[k] = i;
       card.append(el('div', { class: 'f' }, el('span', { class: 't', text: label }), i));
     });
     body.append(card);
@@ -929,18 +956,21 @@ function buildGeneral(body, form) {
     const row = form.rows[ri];
     const rowEl = el('div', { class: 'row' + (row.open ? ' open' : '') });
     const sum = el('span', { class: 'row-sum' });
-    const head = el('button', { class: 'row-head', type: 'button' }, el('span', { class: 'arrow', text: '▶' }), el('span', { class: 'row-name', text: pl.name + (pl.mult > 1 ? '  (x2)' : '') }), sum);
+    const need = el('span', { class: 'need' });
+    const head = el('button', { class: 'row-head', type: 'button' }, el('span', { class: 'arrow', text: '▶' }), el('span', { class: 'row-name', text: pl.name + (pl.mult > 1 ? '  (x2)' : '') }), sum, need);
     head.addEventListener('click', () => { row.open = !row.open; rowEl.classList.toggle('open', row.open); });
     const rowBody = el('div', { class: 'row-body' });
     if (pl.custom) {
       const where = el('input', { type: 'text' });
       where.value = row.where || '';
       where.addEventListener('input', () => { row.where = where.value; ctx.onChange(); });
+      ctx.whereInps[ri] = where;
       rowBody.append(el('div', { class: 'f', style: 'margin-top:10px' }, el('span', { class: 't', text: 'Where (describe the location)' }), where));
     }
     const secEls = [];
     pl.secs.forEach((sec, si) => {
       const s = row.secs[si];
+      const fieldInps = [];
       const chk = el('input', { type: 'checkbox' });
       chk.checked = s.on;
       const ddl = el('select');
@@ -954,6 +984,7 @@ function buildGeneral(body, form) {
       const secEl = el('div', { class: 'sec' + (s.on ? ' on' : '') });
       const renderFields = () => {
         fieldsBox.innerHTML = '';
+        fieldInps.length = 0;
         const opt = sec.opts[s.optIdx];
         opt.fields.forEach((f, k) => {
           let inp;
@@ -964,6 +995,7 @@ function buildGeneral(body, form) {
             inp = el('input', { type: 'text' }); inp.value = s.vals[k] || '';
             inp.addEventListener('input', () => { s.vals[k] = inp.value; ctx.onChange(); });
           }
+          fieldInps[k] = inp;
           fieldsBox.append(el('div', { class: 'f' }, el('span', { class: 't', text: f.label + (f.type === 'dd' || f.req ? '' : ' (optional)') }), inp));
         });
       };
@@ -995,13 +1027,13 @@ function buildGeneral(body, form) {
           fieldsBox,
           el('div', { class: 'f' }, el('span', { class: 't', text: 'Special instructions (optional)' }), siInput),
           el('div', { class: 'price' }, el('span', { class: 't', text: 'Unit price' }), unit, el('label', {}, ovChk, 'Override'), reset, ext)));
-      secEls.push({ unit, ext, ovChk, secEl, renderFields, fillDept });
+      secEls.push({ unit, ext, ovChk, secEl, renderFields, fillDept, fieldInps });
       rowBody.append(secEl);
     });
     rowEl.append(head, rowBody);
     body.append(rowEl);
     ctx.secEls.push(secEls);
-    ctx.rowEls.push({ sum });
+    ctx.rowEls.push({ sum, need, row: rowEl });
   });
 
   // typing the department at the top fills every empty (or still prefilled) Department box
@@ -1027,6 +1059,24 @@ function buildGeneral(body, form) {
       x.unit.classList.toggle('bad', s.ov.on && Core.parseMoney(s.ov.val) === null);
       x.ext.textContent = 'x ' + l.count + ' = ' + Core.money(l.lineTotal);
     });
+    // red boxes on everything that is still missing
+    const inv = new Set(r.invalid || []);
+    Object.keys(ctx.biInps).forEach(k => ctx.biInps[k].classList.toggle('bad', inv.has('bi:' + k)));
+    g.places.forEach((pl, ri) => {
+      let any = inv.has('where:' + ri);
+      if (ctx.whereInps[ri]) ctx.whereInps[ri].classList.toggle('bad', inv.has('where:' + ri));
+      pl.secs.forEach((sec, si) => {
+        const x = ctx.secEls[ri][si];
+        x.fieldInps.forEach((inp, k) => {
+          const b = inv.has('f:' + ri + ':' + si + ':' + k);
+          inp.classList.toggle('bad', b);
+          if (b) any = true;
+        });
+        if (inv.has('ov:' + ri + ':' + si)) any = true;
+      });
+      ctx.rowEls[ri].row.classList.toggle('incomplete', any);
+      ctx.rowEls[ri].need.textContent = any ? 'Missing information' : '';
+    });
   };
   return ctx;
 }
@@ -1036,6 +1086,7 @@ function buildCust(body, form) {
   const cust = Core.findCust(form.cust);
   const prod = Core.findProduct(cust, form.sub, form.product);
   const ctx = { onChange: () => {} };
+  const ins = {};
   const fixed = prod.items.filter(it => it.type === 'fixed').map(it => it.place + ': ' + it.text);
   if (fixed.length) {
     body.append(el('div', { class: 'card' }, el('h2', { text: 'Included automatically (no action needed)' }),
@@ -1050,10 +1101,11 @@ function buildCust(body, form) {
       case 'dropdown': { const s = el('select'); opts(s, it.sorted, c.v); s.addEventListener('change', () => { c.v = s.value; ctx.onChange(); }); f(it.place + ':', s); break; }
       case 'yesno': { const s = el('select'); opts(s, ['No', 'Yes'], c.v); s.addEventListener('change', () => { c.v = s.value; ctx.onChange(); }); f(it.label + ':', s); break; }
       case 'optional': { const s = el('select'); opts(s, ['No', 'Yes'], c.v); s.addEventListener('change', () => { c.v = s.value; ctx.onChange(); }); f(it.place + ': ' + it.label, s); break; }
-      case 'text': { const i = el('input', { type: 'text' }); i.value = c.v; i.addEventListener('input', () => { c.v = i.value; ctx.onChange(); }); f(it.place + ': ' + it.label + (it.req ? '' : ' (optional)'), i); break; }
+      case 'text': { const i = el('input', { type: 'text' }); i.value = c.v; i.addEventListener('input', () => { c.v = i.value; ctx.onChange(); }); ins['c:' + idx] = i; f(it.place + ': ' + it.label + (it.req ? '' : ' (optional)'), i); break; }
       case 'dropdown_text': {
         const s = el('select'); opts(s, it.sorted, c.v); s.addEventListener('change', () => { c.v = s.value; ctx.onChange(); });
         const i = el('input', { type: 'text' }); i.value = c.v2; i.addEventListener('input', () => { c.v2 = i.value; ctx.onChange(); });
+        ins['c2:' + idx] = i;
         f(it.place + ': ' + it.label, s, i); break;
       }
     }
@@ -1063,6 +1115,8 @@ function buildCust(body, form) {
   const prices = el('div', { class: 'card' });
   body.append(prices);
   ctx.refresh = r => {
+    const inv = new Set(r.invalid || []);
+    Object.keys(ins).forEach(k => ins[k].classList.toggle('bad', inv.has(k)));
     prices.innerHTML = '';
     if (!r.bills.length) { prices.style.display = 'none'; return; }
     prices.style.display = '';
