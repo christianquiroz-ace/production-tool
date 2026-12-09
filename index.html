@@ -91,6 +91,7 @@ button.small{padding:4px 10px;font-size:13px}
 .total{font-weight:700}
 .err{color:var(--bad);font-weight:600}
 .star{color:var(--bad);font-weight:700}
+.t a{color:var(--brand)}
 textarea{width:100%;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
 .checks label{display:flex;gap:8px;align-items:center;padding:3px 0}
 .checks input[type=checkbox]{width:18px;height:18px}
@@ -130,7 +131,7 @@ pre.preview{max-height:30vh;overflow:auto;background:var(--bg);border:1px solid 
 <script>
 'use strict';
 const DATA = JSON.parse(document.getElementById('ace-data').textContent);
-const BUILD = 'Web test, built 2026-12-09 10:47';
+const BUILD = 'Web test, built 2026-12-09 11:43';
 
 /* ========================= CORE (no DOM) ========================= */
 const Core = (() => {
